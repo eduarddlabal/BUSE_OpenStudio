@@ -3,6 +3,7 @@
 // interior LED panels are red (BS 120.0A: 625 nm, PID standards)
 const RED = { on: "#ff3b2f", off: "#2a1514", glow: "#ff2a1a" };
 const AMBER = { on: "#ffb02e", off: "#2a2118", glow: "#ff9d00" };
+const ROLL_MS = 45;          // one row of the vertical roll effect (ESC t 12h / 13h)
 
 export function drawCols(canvas, cols, columns = 135, rows = 8, upper = null, color = RED) {
   // rows > 8: two-line panel, `upper` = columns of the upper line, `cols` = lower line
@@ -59,6 +60,7 @@ export class LedView {
     if (key === this.key) return;          // unchanged – keep the running animation
     this.key = key;
     if (this.anim) cancelAnimationFrame(this.anim), (this.anim = null);
+    const two = (g.rows || 8) > 8;
     const compose = (off) => {
       const f = new Array(g.columns).fill(0);
       const d = frame.dest;
@@ -69,7 +71,6 @@ export class LedView {
         } else blit(f, d, d.start, d.lo, d.hi);
       }
       let upper = null;
-      const two = (g.rows || 8) > 8;
       if (two) {
         // PID layout: line number + heading in the upper row, the text over the whole lower row
         upper = new Array(g.columns).fill(0);
@@ -80,16 +81,37 @@ export class LedView {
         for (let x = g.line_left; x <= g.line_right; x++) row[x] = 0;
         blit(row, frame.line, frame.line.start, frame.line.lo, frame.line.hi);
       }
-      drawCols(this.canvas, f, g.columns, g.rows || 8, upper);
+      return { f, upper };
     };
-    if (frame.dest && frame.dest.run) {
+    const draw = (c) => { drawCols(this.canvas, c.f, g.columns, g.rows || 8, c.upper); this.prev = c.f; };
+    const d = frame.dest;
+    if (d && d.run) {
       let off = 0, last = performance.now();
       const tick = (t) => {
         const step = g.scroll_ms || 20;
-        if (t - last >= step) { off += Math.max(1, Math.floor((t - last) / step)); last = t; compose(off); }
+        if (t - last >= step) { off += Math.max(1, Math.floor((t - last) / step)); last = t; draw(compose(off)); }
         this.anim = requestAnimationFrame(tick);
       };
       this.anim = requestAnimationFrame(tick);
-    } else compose(0);
+    } else if (d && (d.effect === 2 || d.effect === 3) && !two && this.prev) {
+      // ESC t 12h / 13h: the new text rolls into the text window from below / from above,
+      // one row per step, 8 steps (BS120 firmware 0x02D3); the line field stays
+      const target = compose(0), old = this.prev, up = d.effect === 2;
+      let k = 0, last = performance.now();
+      const tick = (t) => {
+        if (t - last >= ROLL_MS) {
+          last = t; k++;
+          const f = target.f.slice();
+          for (let x = d.lo; x <= d.hi; x++) {
+            const o = old[x] || 0, n = target.f[x] || 0;
+            f[x] = (up ? (o << k) | (n >> (8 - k)) : (o >> k) | (n << (8 - k))) & 0xff;
+          }
+          draw({ f, upper: target.upper });
+          if (k >= 8) { this.anim = null; return; }
+        }
+        this.anim = requestAnimationFrame(tick);
+      };
+      this.anim = requestAnimationFrame(tick);
+    } else draw(compose(0));
   }
 }

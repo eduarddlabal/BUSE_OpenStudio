@@ -668,6 +668,29 @@ def line_save(r: LineReq):
     return {**_route_info(), "state": state(), "added_to_project": added}
 
 
+class PathOnly(BaseModel):
+    path: str
+
+
+@router.post("/api/sim/route/delete")
+def route_delete(r: PathOnly):
+    """Delete a line file. Only a file offered in Linky / Jízda (trasy/ or the open project's routes)."""
+    rel = r.path.replace("\\", "/").strip()
+    if rel not in _route_paths():
+        raise HTTPException(404, f"linka {rel} není v seznamu linek")
+    full = SIM.path(rel)
+    if os.path.commonpath([os.path.abspath(SIM.workdir), full]) != os.path.abspath(SIM.workdir) or not os.path.isfile(full):
+        raise HTTPException(400, f"soubor {rel} nelze smazat")
+    pr = SIM.project if SIM.project is not None and SIM.project.bundle is not None else None
+    if pr is not None and pr.remove_route(rel):
+        _sync_editor_routes(pr)
+    os.remove(full)
+    if SIM.route_path == rel:
+        SIM.route_path = None                         # the line stays in the editor as unsaved
+    SIM._log(f"linka smazána: {rel}")
+    return files()
+
+
 def _sync_editor_routes(pr):
     """The same project open in the gBUSE editor gets the new route list too (its Uložit would drop it)."""
     from .state import S

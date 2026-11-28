@@ -115,6 +115,29 @@ class OpenProject:
         dump_yaml(doc, self.bundle.manifest_path)
         return True
 
+    def remove_route(self, path: str) -> bool:
+        """Drop a route (relative to the working folder) from the project's simulation: routes – in memory
+        and in projekt.yaml (only that list is rewritten). False = the project does not name it."""
+        if self.bundle is None:
+            return False
+        full = os.path.abspath(os.path.join(self.workdir, path))
+
+        def keep(r) -> bool:
+            r = str(r)
+            return all(os.path.abspath(os.path.join(base, r)) != full for base in (self.bundle.base_dir, self.workdir))
+
+        sim = self.bundle.simulation = dict(self.bundle.simulation or {})
+        before = list(sim.get("routes") or [])
+        sim["routes"] = [r for r in before if keep(r)]
+        if len(sim["routes"]) == len(before):
+            return False
+        from ..core.project import dump_yaml, load_yaml
+        doc = load_yaml(self.bundle.manifest_path) or {}
+        doc.setdefault("simulation", {})
+        doc["simulation"]["routes"] = [r for r in (doc["simulation"].get("routes") or []) if keep(r)]
+        dump_yaml(doc, self.bundle.manifest_path)
+        return True
+
     # ---- vehicle -------------------------------------------------------
     def vehicle_path(self) -> str | None:
         """The project's vehicle file relative to the working folder (None = inline / template / none)."""

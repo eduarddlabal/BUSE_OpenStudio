@@ -538,6 +538,17 @@ async function saveLine(toProject) {
   loadSimFiles();
 }
 $("#routeSave").onclick = guard(() => saveLine(false));
+if ($("#routeDelete")) $("#routeDelete").onclick = guard(async () => {
+  const path = sim.routePath || $("#routePath").value;
+  if (!path || !(sim.routeItems || []).some((it) => it.path === path)) { toast("Linka není uložená – není co smazat", true); return; }
+  const it = sim.routeItems.find((x) => x.path === path);
+  if (!confirm(`Smazat linku ${it.line || ""} (${it.summary || path})?\nSoubor ${path} se odstraní` +
+               (sim.projectName ? ` a linka se odebere z projektu ${sim.projectName}.` : "."))) return;
+  await api("/api/sim/route/delete", { path });
+  sim.routePath = null;
+  await loadSimFiles();
+  toast(`Linka smazána: ${path}`);
+});
 $("#routeSaveProj").onclick = guard(() => saveLine(true));
 $("#rCsvImport").onclick = guard(async () => {
   const d = dirOf();

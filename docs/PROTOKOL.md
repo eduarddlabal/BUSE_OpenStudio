@@ -250,7 +250,7 @@ E0+font  B0+mezera  [ESC t (10h+efekt)]  [ESC b]  [ESC i]  [ESC s (10h+sloupec)]
 |---|---|---|
 | `E0–EF` | font 0–15 | `f0..f15` |
 | `B0–BF` | **mezera mezi znaky** 0–15 bodů | `m0..m15` |
-| `1B 74 n` | ESC t – efekt (`n = 0x10` statický, `0x11` běžící, `0x12` posuv zprava, `0x13` nahrnutí zleva) **[KÓD]** | `t0..t3` |
+| `1B 74 n` | ESC t – efekt: `0x10` statický, `0x11` běžící, `0x12` **vrolování zdola** (text vyjede nahoru), `0x13` **vrolování shora** (text sjede dolů); jiné hodnoty firmware ignoruje **[firmware + OVĚŘENO na BS120]** | `t0..t3` |
 | `0B` (VT) | konec běžícího úseku | `VT` |
 | `1B 62` | ESC b – **blikání** textu **[KÓD]** | `b` |
 | `1B 69` | ESC i – **inverze** zap/vyp | `i` |
@@ -283,6 +283,14 @@ gBUSE si drží data v textových a sekčních souborech a HEX skládá při ulo
 | `*.afm`, `*.afc`, `*.afd` | tabulky automatického formátování (gBUSE0) |
 | `*.txt` | tabulátorový import/export (vč. `$` šablon a DOS `@` Kamenických) |
 | `*.bbd`, `*.bbf` | ekvivalenty cílů pro BS100 / BS230 |
+
+**Svislé vrolování (ESC t 12h / 13h)** – firmware BS120: obsluha `ESC t` (0x15A6) přijme jen 0x10–0x13;
+0x12 a 0x13 zobrazí text jako statický a nastaví animaci (0x1E87: 8 kroků, směr v bitu 0x53). Přerušení pak
+v textovém okně (sloupce 3Ch–3Dh, pole linky se nehýbe) posouvá každý sloupec o jeden řádek a přisouvá nový
+obsah (0x02D3: `RLC` = nahoru, `RRC` = dolů). Funguje i ve volném textu `v`; ověřeno na panelu (metro C:
+„příští stanice“ shora, název stanice zdola). Editor gBUSE tyto hodnoty popisuje jako „posuv zprava /
+nahrnutí zleva“, to neodpovídá. Text, který se do okna nevejde, musí běžet (`0x11`) – BUSE Studio pak efekt
+rolování nahradí během.
 
 Cykly (CYK) popisují střídání informací (`ZDROJ 0..14`: vypnuto, linka, cíl, zastávka, mimořádné, …, čas `u`, pásmo `e`). Volby efektů pro začátek zobrazení jsou: okamžité rozsvícení, přiběhnutí zprava, nasunutí zdola, nasunutí shora, trvale běžící text (`0..4`); pro konec: zhasnutí, vyběhnutí doleva, vysunutí nahoru, vysunutí dolů, ponechání (`0..4`).
 

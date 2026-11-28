@@ -263,3 +263,30 @@ def test_web_api_endpoints_exist_in_fastapi_routes():
             assert any(pat.match(sample) for pat in route_patterns), f"Unknown API template URL {m.group(1)!r} in {f.name}"
             checked += 1
     assert checked > 20
+
+
+def test_route_delete(tmp_path):
+    """Smazat linku: only a listed line file is removed; anything else is refused."""
+    import pytest
+    from fastapi import HTTPException
+    old_sim = (sim_api.SIM.workdir, sim_api.SIM.project, sim_api.SIM.vehicle_cfg, sim_api.SIM.vehicle_path,
+               sim_api.SIM.route_path)
+    (tmp_path / "trasy").mkdir()
+    (tmp_path / "trasy" / "linka9.yaml").write_text('line: "9"\ndestination: B\nstops: [{name: A}, {name: B}]\n',
+                                                     encoding="utf-8")
+    (tmp_path / "jiny.yaml").write_text("x: 1\n", encoding="utf-8")
+    try:
+        sim_api.SIM.vehicle_path = None
+        sim_api.init(str(tmp_path))
+        sim_api.SIM.route_path = "trasy/linka9.yaml"
+        with pytest.raises(HTTPException):
+            sim_api.route_delete(sim_api.PathOnly(path="jiny.yaml"))
+        with pytest.raises(HTTPException):
+            sim_api.route_delete(sim_api.PathOnly(path="trasy/../jiny.yaml"))
+        out = sim_api.route_delete(sim_api.PathOnly(path="trasy/linka9.yaml"))
+        assert not (tmp_path / "trasy" / "linka9.yaml").exists() and (tmp_path / "jiny.yaml").exists()
+        assert "trasy/linka9.yaml" not in out["routes"] and sim_api.SIM.route_path is None
+    finally:
+        (sim_api.SIM.workdir, sim_api.SIM.project, sim_api.SIM.vehicle_cfg, sim_api.SIM.vehicle_path,
+         sim_api.SIM.route_path) = old_sim
+        sim_api._rebuild()
