@@ -147,13 +147,22 @@ def _short(stop) -> str:
     return (stop.short or stop.name) if stop else ""
 
 
+# panel markup that str.format must leave alone: {icon:…}, {run}, {run:12}, {/run}, {inv}, {nocr}, {f3}, {m1},
+# {x:24}, raw bytes {1B 61 05} (see core/text.py)
+_MARKUP = re.compile(r"\{(icon:[^{}]*|run(?::[0-9A-Fa-f]{1,2})?|/run|inv|nocr|f\d+|m\d+|x:\d+|[0-9A-Fa-f]{2}(?:\s+[0-9A-Fa-f]{2})*)\}")
+
+
+def _escape_markup(text: str) -> str:
+    return _MARKUP.sub(r"{{\1}}", text)
+
+
 def _fmt_short(page: dict, ctx: dict, via_stop: str, via_icons: str = "", ext_via_icons: str = "") -> str:
     """The page text with the shortened names – the panel uses it where the full text does not fit."""
     sh = ctx.get("_short")
     if not sh:
         return ""
     try:
-        return re.sub(r"\{(icon:[^{}]*)\}", r"{{\1}}", str(page.get("text", ""))).format(
+        return _escape_markup(str(page.get("text", ""))).format(
             **{**ctx, **sh, "via_stop": via_stop, "via_icons": via_icons, "ext_via_icons": ext_via_icons})
     except (KeyError, IndexError, ValueError):
         return ""
@@ -322,7 +331,7 @@ class SimEngine:
                 continue
             try:
                 # {icon:name} is panel markup, not a format field -> escape it before format()
-                text = re.sub(r"\{(icon:[^{}]*)\}", r"{{\1}}", str(p.get("text", ""))).format(
+                text = _escape_markup(str(p.get("text", ""))).format(
                     **ctx, via_stop="", via_icons="", ext_via_icons="")
             except (KeyError, IndexError, ValueError):
                 text = str(p.get("text", ""))
@@ -474,7 +483,7 @@ class SimEngine:
                 if not self._ok(p, c):
                     continue
                 try:
-                    text = re.sub(r"\{(icon:[^{}]*)\}", r"{{\1}}", str(p.get("text", ""))).format(**c)
+                    text = _escape_markup(str(p.get("text", ""))).format(**c)
                 except (KeyError, IndexError, ValueError):
                     text = str(p.get("text", ""))
                 if text.strip():

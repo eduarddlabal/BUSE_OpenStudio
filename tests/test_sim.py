@@ -339,3 +339,17 @@ def test_stop_start_runs_a_single_loop(univ):
     alive = [t for t in threading.enumerate() if t.is_alive() and getattr(t, "_target", None) == v.run]
     v.stop(); time.sleep(0.6)
     assert len(alive) <= 1 and probe.max_active == 1
+
+
+def test_run_replaces_roll_effect():
+    from busepanel.sim.vehicle import _with_run
+    p = bytes([0xE3, 0xB1, 0x1B, 0x74, 0x12]) + b"ABC"
+    assert _with_run(p) == bytes([0xE3, 0xB1, 0x1B, 0x74, 0x11]) + b"ABC" + bytes([0x0B])
+    assert _with_run(bytes([0xE3]) + b"X") == bytes([0xE3, 0x1B, 0x74, 0x11]) + b"X" + bytes([0x0B])
+
+
+def test_page_markup_survives_formatting(route):
+    e = SimEngine(route, {"interior": {"items": ["next"], "sequences": {
+        "next": [{"text": "{run:12}{name} {inv}x{inv} {f0}{icon:vlak}"}]}}}, clock=lambda: 0.0)
+    e.event("start"); e.event("depart")
+    assert e.interior()["text"] == "{run:12}Masarykovo nám. {inv}x{inv} {f0}{icon:vlak}"

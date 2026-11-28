@@ -122,11 +122,18 @@ def _width(payload: bytes, fonts) -> int:
 
 
 def _with_run(payload: bytes) -> bytes:
-    """Insert ESC t 11h after the font/spacing prefix and VT at the end (as gBUSE does)."""
+    """Insert ESC t 11h after the font/spacing prefix and VT at the end (as gBUSE does).
+    A text effect already there (e.g. {run:12} = roll in from below) is replaced – a text that does
+    not fit has to run, and two ESC t in one text confuse the panel."""
     i = 0
     while i < len(payload) and (0xE0 <= payload[i] <= 0xEF or 0xB0 <= payload[i] <= 0xBF):
         i += 1
-    return payload[:i] + bytes([0x1B, 0x74, 0x11]) + payload[i:] + bytes([0x0B])
+    rest = payload[i:]
+    if rest[:2] == bytes([0x1B, 0x74]) and len(rest) >= 3:
+        rest = rest[3:]
+    if rest.endswith(bytes([0x0B])):
+        rest = rest[:-1]
+    return payload[:i] + bytes([0x1B, 0x74, 0x11]) + rest + bytes([0x0B])
 
 
 def make_measure(fonts, prof, line_map: dict | None = None):
