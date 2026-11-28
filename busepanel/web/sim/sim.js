@@ -5,7 +5,7 @@ import { setProject, loadFiles } from "../gbuse/gbuse.js";
 
 const sim = { route: null, line: null, sel: {}, data: null, dir: null, vehicle: null, views: {}, active: false, polling: null,
               profiles: [], ptypes: {}, variants: {}, routeItems: [], routePath: null, dbCodes: { destinations: [], stops: [], lines: [] } };
-const ROLES = { interior: "vnitřní", front: "čelní", side: "boční", rear: "zadní" };
+const ROLES = { interior: "vnitřní", front: "čelní", side: "boční", rear: "zadní", announcer: "hlásič" };
 const OUTPUTS = { virtual: "virtuální náhled", serial: "fyzický – COM port, adresa", esp: "na síti (ESP)", lcd: "LCD panel – webová stránka (doplněk)" };
 
 // ------------------------------------------------------------------ files
@@ -165,6 +165,7 @@ async function loadSimFiles() {
   pick("#jVeh", f.vehicles, f.vehicle_path, vehOptions(f.vehicles) || "<option value=''>(žádná vozidla)</option>");
   if (f.vehicle_path && f.vehicles.includes(f.vehicle_path)) $("#vehSelect").value = f.vehicle_path;
   renderRouteList();
+  loadAnnounce().catch(() => {});
   const projects = f.projects || (f.databases || []).map((p) => ({ path: p, kind: "", name: p, panels: 1 }));
   $("#dbSelect").innerHTML = projects.length
     ? projects.map((p) => {
@@ -593,7 +594,7 @@ function renderVehicle() {
   const opts = (obj, sel) => Object.entries(obj).map(([k, t]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t}</option>`).join("");
   const panelOutputs = Object.fromEntries(Object.entries(OUTPUTS).filter(([k]) => k !== "lcd"));
   $("#vehPanels").innerHTML = (v.panels || []).map((p, i) => {
-    const t = ptype(p), lcd = t === "LCD", ext = t === "BS210";
+    const t = ptype(p), lcd = t === "LCD", ext = t === "BS210", ann = t === "BS200";
     return `<div class="vpanel" data-i="${i}">
     <div class="row"><label class="chk"><input type="checkbox" data-f="enabled" ${p.enabled === false ? "" : "checked"}></label>
       <input data-f="name" value="${esc(p.name || "")}" style="flex:1"><button class="danger" data-a="del">×</button></div>
@@ -603,8 +604,9 @@ function renderVehicle() {
       ${ext ? `<label>Varianta <select data-f="variant">${opts(sim.variants, p.variant || { front: "v1", side: "v2", rear: "v4" }[p.role] || "v1")}</select></label>
         <label>Nácestné zastávky <select data-f="stop_field">${opts(STOP_FIELD, p.stop_field || "")}</select></label>
         <label>Databáze gBUSE0 (.yaml/.hex/.bin, volitelně) <input data-f="database" value="${esc(p.database || "")}" placeholder="bez databáze – originální font gBUSE0"></label>` : ""}
-      ${!lcd ? `<label>Ovládání <select data-f="control">${opts(CONTROL, p.control || "auto")}</select></label>` : ""}
-      ${!lcd && !ext ? `<label title="rychlost běžícího textu – změřte na panelu: (šířka textu + šířka pole) sloupců za naměřenou dobu">Posuv [ms/sloupec] <input data-f="scroll_ms" type="number" min="1" max="500" value="${p.scroll_ms ?? ""}" placeholder="podle profilu" style="width:6em"></label>` : ""}
+      ${ann ? `<label>Databáze hlásiče (hlaseni/…) <select data-f="database"><option value="">— vyberte —</option>${(sim.annSets || []).map((x) => `<option value="hlaseni/${esc(x.name)}" ${p.database === "hlaseni/" + x.name ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>` : ""}
+      ${!lcd && !ann ? `<label>Ovládání <select data-f="control">${opts(CONTROL, p.control || "auto")}</select></label>` : ""}
+      ${!lcd && !ext && !ann ? `<label title="rychlost běžícího textu – změřte na panelu: (šířka textu + šířka pole) sloupců za naměřenou dobu">Posuv [ms/sloupec] <input data-f="scroll_ms" type="number" min="1" max="500" value="${p.scroll_ms ?? ""}" placeholder="podle profilu" style="width:6em"></label>` : ""}
       ${lcd ? "" : `<label>Panel <select data-f="output">${opts(panelOutputs, p.output || "virtual")}</select></label>`}
       ${!lcd && p.output === "serial" ? `<label>Port / adresa <span class="row"><input data-f="port" value="${esc(p.port || "")}" placeholder="auto" style="width:8em"><input data-f="address" type="number" value="${p.address ?? 10}" style="width:4em"></span></label>` : ""}
       ${!lcd && p.output === "esp" ? `<label>ID zařízení ESP <input data-f="device" value="${esc(p.device || "")}"></label>` : ""}
@@ -622,6 +624,7 @@ function renderVehicle() {
       else {
         if (p.output === "lcd") p.output = "virtual";
         if (val === "BS210") { delete p.profile; if (p.role === "interior") p.role = "front"; }
+        else if (val === "BS200") { delete p.profile; p.role = "announcer"; }
         else p.profile = val;
       }
     }
@@ -748,8 +751,36 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "m") { const first = Object.keys(sim.route.messages || {})[0]; if (first) guard(() => ev("message", { key: first }))(); }
 });
 
+// ------------------------------------------------------------------ hlášení (announcements)
+const ann = { seq: null, audio: null };
+async function loadAnnounce() {
+  sim.annSets = (await api("/api/sim/announce")).sets || [];
+}
+function playAnnounce(a) {
+  // a new announcement replaces the one still playing; what was announced before the page loaded is not replayed
+  if (!a || !a.seq || a.seq === ann.seq) return;
+  const first = ann.seq === null;
+  ann.seq = a.seq;
+  if (first) return;                     // loadAnnounce has not run yet – the first state seen is the old one
+  const files = a.files || [];
+  $("#jAnnText").hidden = false;
+  $("#jAnnText").textContent = (files.length ? "🔊 " : "🔇 ") + (a.text || "") +
+    ((a.telegrams || []).length ? `  ·  IBIS: ${a.telegrams.join("  ")}` : "") + (files.length && a.output ? `  ·  ${a.output}` : "");
+  if (ann.audio) { ann.audio.onended = null; ann.audio.pause(); }
+  if (!files.length || !$("#jAnnPlay").checked) return;
+  let i = 0;
+  const next = () => {                    // the announcer plays the composed sequence one sound after another
+    if (i >= files.length) return;
+    ann.audio = new Audio(`/api/sim/announce/file?set=${encodeURIComponent(a.set)}&file=${encodeURIComponent(files[i++])}`);
+    ann.audio.onended = next;
+    ann.audio.play().catch(() => toast("Prohlížeč nepovolil přehrání zvuku – klikněte do stránky a zkuste znovu", true));
+  };
+  next();
+}
+
 const PHASES = { idle: "nezahájeno", at_stop: "v zastávce", driving: "na trase", ended: "konečná" };
 function render(s) {
+  for (const p of s.panels || []) if (p.kind === "announcer" || p.type === "announcer") playAnnounce(p.announce);
   const e = s.engine;
   $("#simStatus").innerHTML = e ? `<b>${esc(PHASES[e.phase] || e.phase)}</b> · ${e.phase === "driving" ? "příští: " : "zastávka: "}
     <b>${esc(e.stop || "–")}</b>${e.stop_code ? ` <span class="pill">x${esc(e.stop_code)}</span>` : ""} · linka ${esc(e.line)} → ${esc(e.destination)}${e.dest_code ? ` <span class="pill">z${esc(e.dest_code)}</span>` : ""}
@@ -778,6 +809,8 @@ function render(s) {
       if (!a) { a = document.createElement("a"); a.className = "lcdlink"; a.target = "_blank"; box.el.append(a); }
       a.href = p.url; a.textContent = "Otevřít LCD panel: " + p.url;
     }
+    if (p.announce && p.announce.text) info.push((p.announce.files && p.announce.files.length ? "🔊 " : "🔇 ") + p.announce.text
+      + ((p.announce.telegrams || []).length ? " · IBIS: " + p.announce.telegrams.join("  ") : ""));
     if (p.note) info.push(p.note);
     if (p.error) info.push("⚠ " + p.error);
     box.el.querySelector(".muted").textContent = info.join(" · ");

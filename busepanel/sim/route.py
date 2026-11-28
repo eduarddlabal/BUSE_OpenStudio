@@ -44,6 +44,7 @@ class Stop:
     via: bool = False              # announced on the exterior panels ("nácestná", dBUSE attribute K)
     code: str = ""                 # optional stop code of an exterior database (gBUSE0 DRU, 4 digits)
     short: str = ""                # optional shortened name – used where the full name does not fit
+    announce: str = ""             # optional additional announcement (YAML `hlaseni:`), e.g. "H0018" or "H0020+H0021"
 
     def to_dict(self) -> dict:
         d = {"name": self.name}
@@ -65,6 +66,8 @@ class Stop:
             d["code"] = self.code
         if self.short:
             d["short"] = self.short
+        if self.announce:
+            d["hlaseni"] = self.announce
         return d
 
     @staticmethod
@@ -76,7 +79,8 @@ class Stop:
             icons = [i.strip() for i in icons.replace(",", " ").split() if i.strip()]
         return Stop(str(s["name"]), str(s.get("zone", "") or ""), icons, bool(s.get("request")),
                     str(s.get("note", "") or ""), str(s.get("zone_name", "") or ""), _minutes(s.get("minutes")),
-                    bool(s.get("via")), str(s.get("code", "") or ""), str(s.get("short", "") or ""))
+                    bool(s.get("via")), str(s.get("code", "") or ""), str(s.get("short", "") or ""),
+                    str(s.get("hlaseni", "") or ""))
 
 
 def mark_via(stops: list, text: str):

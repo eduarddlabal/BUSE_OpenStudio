@@ -1137,10 +1137,47 @@ def _event(e: dict):
             SIM.vehicle.tick(virtual_only=not SIM.vehicle.running)
         return
     kw = {k: v for k, v in e.items() if k != "type" and v is not None}
-    SIM.engine.event(e["type"], **kw)
+    if e["type"] != "blind":                          # blind = signal of the blind-passenger transmitter only
+        SIM.engine.event(e["type"], **kw)
     SIM._log("událost " + e["type"] + (f" {kw}" if kw else ""))
+    _announce(e["type"])
     if SIM.vehicle:
         SIM.vehicle.tick(virtual_only=not SIM.vehicle.running)
+
+
+# ------------------------------------------------------------------ hlášení (announcements)
+def _announce(kind: str):
+    """Announcers of the vehicle (BS200, busepanel/peripherals/announcer.py): the simulated on-board computer
+    sends h… commands on their bus – to the real announcer only while the simulation runs."""
+    if SIM.vehicle is None or SIM.engine is None:
+        return
+    for p in SIM.vehicle.panels:
+        if getattr(p, "kind", "") == "announcer":
+            try:
+                p.announce(SIM.vehicle, kind, virtual_only=not SIM.vehicle.running)
+                p.error = None
+            except Exception as e:      # noqa: BLE001 – keep the ride going
+                p.error = str(e)
+
+
+@router.get("/api/sim/announce")
+def announce_info():
+    """Announcer databases in hlaseni/ (for the vehicle editor and the hBUSE editor)."""
+    from ..sim.announce import load_sets
+    return {"sets": [a.info() for a in load_sets(SIM.workdir).values()]}
+
+
+@router.get("/api/sim/announce/file")
+def announce_file(set: str, file: str):
+    """An audio file of an announcer database (only inside its folder)."""
+    from fastapi.responses import FileResponse
+    from ..sim.announce import load_sets
+    sets = [p.aset for p in (SIM.vehicle.panels if SIM.vehicle else []) if getattr(p, "kind", "") == "announcer" and p.aset]
+    aset = next((a for a in sets if a.name == set), None) or load_sets(SIM.workdir).get(set)
+    full = aset.path(file) if aset else None
+    if full is None:
+        raise HTTPException(404, "nahrávka nenalezena")
+    return FileResponse(full)
 
 
 @router.post("/api/sim/event")

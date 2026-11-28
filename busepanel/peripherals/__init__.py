@@ -9,6 +9,7 @@ Vehicle YAML (vozidla/*.yaml):
     - {name: Zadní, type: BS210, variant: v4, role: rear, output: esp, device: zadni,
        database: databaze/vnejsi/zadni.hex, control: code}
     - {name: LCD, type: LCD, role: interior, http_port: 8091}
+    - {name: Hlásič, type: BS200, role: announcer, database: hlaseni/metro_c_2004, output: virtual}
 
 scroll_ms (interior panels): running-text speed in ms per column, overrides the profile (calibration).
 output: serial (physical panel on a COM port, IBIS address) | esp (on the network) | virtual (preview).
@@ -21,6 +22,7 @@ from __future__ import annotations
 import dataclasses
 import os
 
+from .announcer import AnnouncerSlot
 from .base import Bus, Peripheral
 from .exterior import VARIANTS, ExteriorSlot, ROLE_VARIANT, variant_database
 from .interior import PanelSlot
@@ -31,6 +33,7 @@ TYPES = {
     "BS220": {"title": "BS 220 – vnitřní dvouřádkový 16×128 (odhad)", "class": "interior"},
     "BS210": {"title": "BS 210 – vnější DOT-LED (gBUSE0; 210.0C čelní, 210.0B boční, 210.0A zadní)", "class": "exterior"},
     "LCD": {"title": "LCD panel – webová stránka (doplněk)", "class": "lcd"},
+    "BS200": {"title": "BS 200 – hlásič zastávek (hBUSE)", "class": "announcer"},
 }
 
 
@@ -58,6 +61,8 @@ def peripheral_type(p: dict) -> str:
         return t
     if t.startswith(("BS210", "BS110")):
         return "BS210"
+    if t.startswith("BS200") or p.get("role") == "announcer":
+        return "BS200"
     if p.get("output") == "lcd":
         return "LCD"
     prof = str(p.get("profile") or "BS120").upper().replace(" ", "")
@@ -116,6 +121,11 @@ def build_peripherals(cfg: dict, project, base_dir: str = ".", line_map: dict | 
                 bus = buses[key] = Bus(key, out)
             else:
                 bus = buses[f"náhled:{name}"] = Bus(f"náhled:{name}")
+        if kind == "announcer":
+            from ..sim.announce import load_set
+            result.append(AnnouncerSlot(name, role if role != "interior" else "announcer",
+                                        load_set(base_dir, str(p.get("database") or "")), bus, p))
+            continue
         if kind == "exterior":
             db = _exterior_db(p, role, base_dir)
             result.append(ExteriorSlot(name, role, db, bus, p, line_map=line_map))
@@ -167,5 +177,5 @@ def describe() -> dict:
             "variants": {k: v.get("title", k) for k, v in VARIANTS.items()}}
 
 
-__all__ = ["Bus", "Peripheral", "PanelSlot", "ExteriorSlot", "LcdSlot", "TYPES", "build_peripherals", "describe",
+__all__ = ["Bus", "Peripheral", "PanelSlot", "ExteriorSlot", "LcdSlot", "AnnouncerSlot", "TYPES", "build_peripherals", "describe",
            "model_variant"]

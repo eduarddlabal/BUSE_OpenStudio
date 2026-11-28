@@ -649,7 +649,10 @@
       <label style="flex:2">Spoj <select id="rTrip" style="width:100%"></select></label>
       <label>Vozidlo <select id="jVeh"></select></label>
       <label title="Co se na panelech zobrazuje – soubory ve složce systemy/">Systém zobrazení <select id="jSystem"></select></label>
+      <label title="Nahraná hlášení při příjezdu a odjezdu – složky hlaseni/&lt;sada&gt;/ s hlaseni.yaml">Hlášení
+        <span class="row"><label class="chk" title="přehrávat zvuk v tomto prohlížeči"><input type="checkbox" id="jAnnPlay" checked> 🔊</label></span></label>
     </div>
+    <p id="jAnnText" class="muted small" hidden></p>
     <p id="rTripNote" class="muted small" hidden></p>
     <div class="row simctl">
       <button id="simStart" class="primary">▶ Start / Odeslat na panely</button>
@@ -662,6 +665,7 @@
       <button data-ev="end">Konečná</button>
       <button data-ev="next_trip" title="další spoj kurzu">Další spoj ⏭</button>
       <button data-ev="reset">Reset</button>
+      <button data-ev="blind" title="signál vysílače pro nevidomé: linka a směr ven z vozidla">Nevidomý</button>
     </div>
     <div class="row">
       <span class="muted">Mimořádnosti:</span>

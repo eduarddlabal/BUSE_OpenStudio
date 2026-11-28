@@ -203,6 +203,24 @@ kvality PID pro autobusy, příloha 2, 2024: dvouřádek Obraz 1–7, boční pa
 **PID – tramvaje** (příloha pro tramvaje 2025: linka stále, „- na znamení / request stop“, „> CÍL“) a
 **DPMP – Pardubice**.
 
+**Hlášení** – simulace umí při příjezdu a odjezdu přehrát nahrané hlášení. Sada je složka
+`hlaseni/<název>/` v pracovní složce se zvukovými soubory a `hlaseni.yaml`:
+
+```yaml
+title: Metro C – vlak
+source: odkud nahrávky jsou
+clips:
+  - {event: depart, stop: Ládví, next: Kobylisy, file: c-lad-odjezd.wav, text: "… příští stanice Kobylisy"}
+  - {event: arrive, stop: Kobylisy, file: c-kob-prijezd.wav}
+  - {event: arrive, stop: Hlavní nádraží, prev: Florenc, file: c-hln-prijezd.wav}   # jen z jednoho směru
+  - {event: arrive, stop: Háje, final: true, file: c-haj-prijezd.wav}              # jen jako konečná
+```
+
+`depart` = odjezd ze zastávky (hlásí příští), `arrive` = příjezd; `next` / `prev` omezí nahrávku na směr,
+`final: true/false` na konečnou / ne-konečnou (přesná shoda má přednost před obecnou nahrávkou). Sada se vybírá
+v modulu Jízda („Hlášení“) a zvuk hraje prohlížeč (🔊). Nahrávky bývají chráněné autorským právem – patří do
+pracovní složky, ne do repozitáře.
+
 ## Doplňky
 
 Doplňky nejsou součástí hlavní funkce BUSE Studia (náhrada gBUSE a BSLoaderu, panely BUSE). Jsou to volitelné

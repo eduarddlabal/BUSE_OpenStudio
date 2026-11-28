@@ -15,6 +15,7 @@ from . import (
     editor_api,
     fonts_api,
     hardware_api,
+    hbuse_api,
     live_api,
     projects_api,
     sim_api,
@@ -131,6 +132,7 @@ app.include_router(editor_api.router)
 app.include_router(fonts_api.router)
 app.include_router(hardware_api.router)
 app.include_router(live_api.router)
+app.include_router(hbuse_api.router)
 
 
 @app.middleware("http")

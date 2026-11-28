@@ -98,6 +98,8 @@ def system_settings(name: str | None, formats: dict | None = None) -> dict:
     f = (formats or {}).get(name or "") or DEFAULT_SYSTEM
     out = {sec: copy.deepcopy(f.get(sec) or {}) for sec in SECTIONS}
     out["interior"]["format"] = name or ""
+    if f.get("hlaseni"):                       # announcements (hlásič BS200) – busepanel/sim/announce.py
+        out["hlaseni"] = copy.deepcopy(f["hlaseni"])
     if not out["interior_2"]:
         out.pop("interior_2")
     return out
